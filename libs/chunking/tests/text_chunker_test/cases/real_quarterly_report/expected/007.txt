@@ -1,0 +1,16 @@
+2: 99.92%
+Week 33: 100.00%
+Week 34: 99.88%
+Week 35: 99.96%
+Week 36: 99.99%
+Week 37: 99.93%
+Week 38: 99.95%
+Week 39: 99.97%
+
+Appendix B: Definitions
+Availability: Percentage of time the primary API responded successfully to health checks.
+Change failure rate: Percentage of deployments requiring rollback or hotfix within 24 hours.
+MTTR: Mean time to restore service after a customer-impacting incident.
+SLA: Service level agreement for initial response and resolution times.
+
+End of Report

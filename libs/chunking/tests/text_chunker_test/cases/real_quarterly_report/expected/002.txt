@@ -1,0 +1,16 @@
+ed on-call runbooks with clearer escalation paths.
+
+2. Deployment and Change Management
+The engineering team completed 142 production deployments in Q3. The deployment pipeline was updated to include additional smoke tests and a mandatory rollback verification step for high-risk services.
+
+Deployment metrics:
+- Average deployment duration: 8.4 minutes
+- Change failure rate: 4.2% (target: < 5%)
+- Mean time to recovery (MTTR): 14 minutes
+- Rollbacks executed: 6
+
+Notable improvements:
+The release process now requires service owners to attach a monitoring checklist before promoting a build to production. This reduced post-deploy configuration errors and improved confidence during Friday releases. The team also introduced a standardized template for migration notes.
+
+3. Customer Onboarding and Support
+Customer onboarding demand increased this quarter, driven by two enterprise contracts and a larger number of small-business accounts. The onboarding team completed 47 projects, with an average

@@ -1,0 +1,34 @@
+ve runbook quality and ownership metadata
+
+Priority 3: Prepare for Q1 growth
+- Validate capacity for 30% traffic increase
+- Complete load testing for the onboarding workflow
+- Review database indexing for the reporting API
+
+Risks and Mitigations
+Risk: Increased traffic may expose bottlenecks in the reporting API.
+Mitigation: Scheduled load tests and query profiling in October.
+
+Risk: Legacy reporting database migration may require extra maintenance windows.
+Mitigation: Run migration in staged phases with rollback checkpoints.
+
+Risk: On-call load may increase during holiday coverage.
+Mitigation: Adjust rotation schedule and add temporary secondary coverage for peak weeks.
+
+Appendix A: Weekly Availability
+Week 27: 99.98%
+Week 28: 99.95%
+Week 29: 100.00%
+Week 30: 99.90%
+Week 31: 99.97%
+Week 32: 99.92%
+Week 33: 100.00%
+Week 34: 99.88%
+Week 35: 99.96%
+Week 36: 99.99%
+Week 37: 99.93%
+Week 38: 99.95%
+Week 39: 99.97%
+
+Appendix B: Definitions
+Availability: Percentage of time the primary API res

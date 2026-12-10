@@ -1,0 +1,19 @@
+ due to higher traffic and additional staging environments for enterprise testing. Cost per active workspace remained stable.
+
+Cost and capacity notes:
+- Average CPU utilization: 54%
+- Peak CPU utilization: 78%
+- Average memory utilization: 61%
+- Storage growth: 3.2 TB
+- Estimated monthly infrastructure cost: $84,300
+
+Optimization work planned for Q4 includes rightsizing two overprovisioned worker pools, consolidating redundant staging environments, and reviewing log retention settings. These changes are expected to reduce monthly spend by approximately 7% without affecting reliability.
+
+5. Security and Compliance
+Security work in Q3 focused on access control and audit readiness. We completed the quarterly access review and removed 23 unused accounts. Multi-factor authentication coverage reached 100% for administrative users.
+
+Completed items:
+- Quarterly access review (100% of systems)
+- Dependency vulnerability scan and patch cycle
+- Backup restore drill (successful)
+- Incident respo

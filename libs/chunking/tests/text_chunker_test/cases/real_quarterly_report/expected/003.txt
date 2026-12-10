@@ -1,0 +1,23 @@
+Support
+Customer onboarding demand increased this quarter, driven by two enterprise contracts and a larger number of small-business accounts. The onboarding team completed 47 projects, with an average completion time of 6.8 business days.
+
+Support performance:
+- New tickets: 1,284
+- Resolved tickets: 1,301
+- Backlog at quarter end: 38
+- Customer satisfaction (CSAT): 4.7 / 5.0
+
+Common support themes:
+- Account permission configuration
+- Data import formatting questions
+- API authentication setup
+- Report export scheduling
+
+To address recurring issues, we published four new knowledge base articles and updated the API authentication guide with copy-paste examples for common client libraries.
+
+4. Infrastructure and Cost
+Infrastructure cost increased by 6% month-over-month on average, primarily due to higher traffic and additional staging environments for enterprise testing. Cost per active workspace remained stable.
+
+Cost and capacity notes:
+- Average CPU utilization: 54%
+- Peak CPU utiliz

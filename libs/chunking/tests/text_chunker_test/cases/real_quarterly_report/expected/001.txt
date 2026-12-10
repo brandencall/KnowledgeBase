@@ -1,0 +1,15 @@
+r incidents and no major outages. Total customer-impacting downtime was 26 minutes across the quarter.
+
+Incident summary:
+- INC-2041 (July 14): Cache saturation caused elevated API latency for 11 minutes. Mitigation: capacity increase and rate-limit tuning.
+- INC-2078 (August 3): Misconfigured background job caused delayed notifications for 9 minutes. Mitigation: configuration validation and rollback playbook update.
+- INC-2110 (September 22): Certificate rotation issue impacted admin logins for 6 minutes. Mitigation: automated certificate checks added to pre-deploy pipeline.
+
+Actions taken:
+1. Added saturation alerts for cache memory and connection pools.
+2. Introduced canary checks for background worker configuration.
+3. Implemented automated certificate expiration verification.
+4. Updated on-call runbooks with clearer escalation paths.
+
+2. Deployment and Change Management
+The engineering team completed 142 production deployments in Q3. The deployment pipeline was updated to include 
