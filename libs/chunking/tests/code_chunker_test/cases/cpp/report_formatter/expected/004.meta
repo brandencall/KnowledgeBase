@@ -1,0 +1,9 @@
+start_line=41
+end_line=56
+source=report_formatter_impl.cpp
+document_type=code
+element_type=function_definition
+name=ReportFormatter::formatLine|makeReportId|clampReportItems
+language=cpp
+parent_id=
+hierarchy=kb::report|ReportFormatter::formatLine|makeReportId|clampReportItems

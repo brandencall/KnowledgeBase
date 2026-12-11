@@ -1,0 +1,16 @@
+std::string ReportFormatter::render() const {
+    std::ostringstream out;
+    out << "# " << title_ << " (v" << REPORT_VERSION << ")\n";
+    for (const auto& item : items_) {
+        out << formatLine(item) << "\n";
+    }
+    return out.str();
+}
+
+std::size_t ReportFormatter::itemCount() const {
+    return items_.size();
+}
+
+const std::string& ReportFormatter::title() const {
+    return title_;
+}

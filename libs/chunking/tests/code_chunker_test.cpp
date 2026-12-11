@@ -33,13 +33,17 @@ struct ExpectedChunk {
     std::string label;
 };
 
+struct InputFile {
+    std::string source_path;
+    std::string content;
+};
+
 struct TestCase {
     std::string name;      // e.g. "cpp/simple_function"
     fs::path dir;
     std::string language;  // e.g. "cpp" (from config; used to select chunker)
     kb::chunking::CodeChunker::Config config;
-    std::string source_path;
-    std::string input;
+    std::vector<InputFile> inputs; // one or more source files (supports header+cpp cases)
     std::vector<ExpectedChunk> expected;
 };
 
@@ -138,24 +142,34 @@ fs::path casesRoot() {
     return fs::path(KB_TEST_DATA_DIR) / "code_chunker_test" / "cases";
 }
 
-fs::path findInputFile(const fs::path& case_dir) {
-    // Prefer a file literally named "input.*" (e.g. input.cpp, input.py).
+std::vector<fs::path> findInputFiles(const fs::path& case_dir) {
+    // Prefer an inputs/ directory (supports multi-file cases like a header+cpp pair).
     std::vector<fs::path> candidates;
-    for (const auto& e : fs::directory_iterator(case_dir)) {
-        if (!e.is_regular_file()) {
-            continue;
+    const auto inputs_dir = case_dir / "inputs";
+    if (fs::exists(inputs_dir) && fs::is_directory(inputs_dir)) {
+        for (const auto& e : fs::directory_iterator(inputs_dir)) {
+            if (e.is_regular_file()) {
+                candidates.push_back(e.path());
+            }
         }
-        const auto stem = e.path().stem().string();
-        const auto ext = e.path().extension().string();
-        if (stem == "input" && ext != ".env") {
-            candidates.push_back(e.path());
+    } else {
+        // Fallback: files literally named "input.*" (e.g. input.cpp, input.py).
+        for (const auto& e : fs::directory_iterator(case_dir)) {
+            if (!e.is_regular_file()) {
+                continue;
+            }
+            const auto stem = e.path().stem().string();
+            const auto ext = e.path().extension().string();
+            if (stem == "input" && ext != ".env") {
+                candidates.push_back(e.path());
+            }
         }
     }
     std::sort(candidates.begin(), candidates.end());
-    if (!candidates.empty()) {
-        return candidates.front();
+    if (candidates.empty()) {
+        throw std::runtime_error("no input file(s) found in case dir: " + case_dir.string());
     }
-    throw std::runtime_error("no input.* file found in case dir: " + case_dir.string());
+    return candidates;
 }
 
 bool isCaseDir(const fs::path& dir) {
@@ -223,9 +237,22 @@ std::vector<TestCase> loadCases() {
         // max_chunk_size is measured in non-whitespace characters (cAST-style).
         tc.config.max_chunk_size = parseSize(kv, "max_chunk_size", 2000);
 
-        const auto input_path = findInputFile(dir);
-        tc.source_path = parseString(kv, "source_path", input_path.filename().string());
-        tc.input = readFile(input_path);
+        const auto input_files = findInputFiles(dir);
+        for (const auto& input_path : input_files) {
+            InputFile in;
+            // For multi-file cases, default the source path to the file name (or
+            // relative name under inputs/). Single-file cases can override via config.
+            if (input_files.size() == 1) {
+                in.source_path = parseString(kv, "source_path", input_path.filename().string());
+            } else {
+                const auto inputs_dir = dir / "inputs";
+                std::error_code ec;
+                auto rel = fs::relative(input_path, inputs_dir, ec);
+                in.source_path = ec ? input_path.filename().string() : rel.generic_string();
+            }
+            in.content = readFile(input_path);
+            tc.inputs.push_back(std::move(in));
+        }
 
         const auto expected_dir = dir / "expected";
         std::vector<fs::path> meta_files;
@@ -285,13 +312,25 @@ class CodeChunkerFileTest : public ::testing::TestWithParam<TestCase> {};
 TEST_P(CodeChunkerFileTest, CanParseReturnsTrueForCaseInput) {
     const auto& tc = GetParam();
     const auto chunker = makeChunker(tc);
-    EXPECT_TRUE(chunker->canParse(tc.input, tc.source_path));
+    ASSERT_FALSE(tc.inputs.empty()) << "case: " << tc.name;
+    for (const auto& in : tc.inputs) {
+        SCOPED_TRACE("case=" + tc.name + " file=" + in.source_path);
+        EXPECT_TRUE(chunker->canParse(in.content, in.source_path));
+    }
 }
 
 TEST_P(CodeChunkerFileTest, MatchesExpectedChunks) {
     const auto& tc = GetParam();
     const auto chunker = makeChunker(tc);
-    const auto actual = chunker->chunk(tc.input, tc.source_path);
+    ASSERT_FALSE(tc.inputs.empty()) << "case: " << tc.name;
+
+    std::vector<kb::chunking::Chunk> actual;
+    for (const auto& in : tc.inputs) {
+        auto chunks = chunker->chunk(in.content, in.source_path);
+        actual.insert(actual.end(),
+                      std::make_move_iterator(chunks.begin()),
+                      std::make_move_iterator(chunks.end()));
+    }
 
     ASSERT_EQ(actual.size(), tc.expected.size()) << "case: " << tc.name;
 

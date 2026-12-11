@@ -1,0 +1,9 @@
+start_line=1
+end_line=41
+source=src/chunking/sliding_window_chunker.cpp
+document_type=code
+element_type=function_definition
+name=countLines|normalizeNewlines
+language=cpp
+parent_id=
+hierarchy=kb::chunking|(anonymous namespace)|countLines|normalizeNewlines

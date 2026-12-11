@@ -1,0 +1,22 @@
+#include "report_formatter.h"
+
+#include <iomanip>
+#include <sstream>
+#include <utility>
+
+#define REPORT_LINE_WIDTH 40
+#define REPORT_JOIN(a, b) a##b
+
+namespace kb::report {
+
+ReportFormatter::ReportFormatter(std::string title) : title_(std::move(title)) {}
+
+void ReportFormatter::addItem(std::string label, double value) {
+    if (items_.size() >= MAX_REPORT_ITEMS) {
+        return;
+    }
+    ReportItem item;
+    item.label = std::move(label);
+    item.value = value;
+    items_.push_back(std::move(item));
+}

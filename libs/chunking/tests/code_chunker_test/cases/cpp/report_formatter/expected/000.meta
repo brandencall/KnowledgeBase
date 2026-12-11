@@ -1,0 +1,9 @@
+start_line=1
+end_line=17
+source=report_formatter.h
+document_type=code
+element_type=struct_specifier
+name=ReportItem
+language=cpp
+parent_id=
+hierarchy=kb::report|ReportItem

@@ -1,0 +1,9 @@
+start_line=1
+end_line=22
+source=report_formatter_impl.cpp
+document_type=code
+element_type=function_definition
+name=ReportFormatter::ReportFormatter|ReportFormatter::addItem
+language=cpp
+parent_id=
+hierarchy=kb::report|ReportFormatter::ReportFormatter|ReportFormatter::addItem

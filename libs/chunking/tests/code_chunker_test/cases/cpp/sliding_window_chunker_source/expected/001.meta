@@ -1,0 +1,9 @@
+start_line=45
+end_line=84
+source=src/chunking/sliding_window_chunker.cpp
+document_type=code
+element_type=function_definition
+name=SlidingWindowChunker::SlidingWindowChunker|SlidingWindowChunker::chunk|SlidingWindowChunker::canParse
+language=cpp
+parent_id=
+hierarchy=kb::chunking|SlidingWindowChunker::SlidingWindowChunker|SlidingWindowChunker::chunk|SlidingWindowChunker::canParse

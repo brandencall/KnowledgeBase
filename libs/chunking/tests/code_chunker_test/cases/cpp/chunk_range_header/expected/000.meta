@@ -1,0 +1,9 @@
+start_line=1
+end_line=49
+source=include/kb/chunking/chunk_range.h
+document_type=code
+element_type=struct_specifier
+name=ChunkRange
+language=cpp
+parent_id=
+hierarchy=kb::chunking|ChunkRange

@@ -1,0 +1,16 @@
+std::string ReportFormatter::formatLine(const ReportItem& item) const {
+    std::ostringstream out;
+    out << "- " << std::left << std::setw(REPORT_LINE_WIDTH) << item.label
+        << std::right << std::setw(8) << item.value;
+    return out.str();
+}
+
+std::string makeReportId(std::string_view prefix, std::size_t number) {
+    std::ostringstream out;
+    out << prefix << "-" << number;
+    return out.str();
+}
+
+std::size_t clampReportItems(std::size_t count) {
+    return REPORT_MIN(count, static_cast<std::size_t>(MAX_REPORT_ITEMS));
+}

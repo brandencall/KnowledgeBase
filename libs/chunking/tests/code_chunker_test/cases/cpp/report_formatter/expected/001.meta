@@ -1,0 +1,9 @@
+start_line=19
+end_line=36
+source=report_formatter.h
+document_type=code
+element_type=class_specifier
+name=ReportFormatter|makeReportId
+language=cpp
+parent_id=
+hierarchy=kb::report|ReportFormatter|makeReportId

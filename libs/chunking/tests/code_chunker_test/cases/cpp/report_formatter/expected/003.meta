@@ -1,0 +1,9 @@
+start_line=24
+end_line=39
+source=report_formatter_impl.cpp
+document_type=code
+element_type=function_definition
+name=ReportFormatter::render|ReportFormatter::itemCount|ReportFormatter::title
+language=cpp
+parent_id=
+hierarchy=kb::report|ReportFormatter::render|ReportFormatter::itemCount|ReportFormatter::title

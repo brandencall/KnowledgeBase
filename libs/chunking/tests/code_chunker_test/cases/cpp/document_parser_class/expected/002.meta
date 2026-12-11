@@ -1,0 +1,9 @@
+start_line=88
+end_line=114
+source=src/ingest/document_parser.cpp
+document_type=code
+element_type=function_definition
+name=DocumentParser::isHeading|DocumentParser::normalizeHeading|DocumentParser::trimTrailingNewline
+language=cpp
+parent_id=
+hierarchy=kb::ingest|DocumentParser|DocumentParser::isHeading|DocumentParser::normalizeHeading|DocumentParser::trimTrailingNewline

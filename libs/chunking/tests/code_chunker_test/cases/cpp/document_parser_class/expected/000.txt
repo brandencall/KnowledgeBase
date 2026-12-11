@@ -1,0 +1,16 @@
+#include <algorithm>
+#include <cctype>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace kb::ingest {
+
+struct DocumentSection {
+    std::string heading;
+    std::string body;
+    std::size_t line_number = 0;
+};

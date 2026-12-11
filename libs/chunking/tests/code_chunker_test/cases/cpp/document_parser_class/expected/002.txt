@@ -1,0 +1,27 @@
+static bool isHeading(const std::string& line) {
+        if (line.size() < 3) {
+            return false;
+        }
+        std::size_t level = 0;
+        while (level < line.size() && line[level] == '#') {
+            ++level;
+        }
+        return level > 0 && level <= 6 && level < line.size() && line[level] == ' ';
+    }
+
+    static std::string normalizeHeading(const std::string& line) {
+        std::size_t pos = 0;
+        while (pos < line.size() && line[pos] == '#') {
+            ++pos;
+        }
+        while (pos < line.size() && line[pos] == ' ') {
+            ++pos;
+        }
+        return line.substr(pos);
+    }
+
+    static void trimTrailingNewline(std::string& value) {
+        while (!value.empty() && (value.back() == '\n' || value.back() == '\r')) {
+            value.pop_back();
+        }
+    }

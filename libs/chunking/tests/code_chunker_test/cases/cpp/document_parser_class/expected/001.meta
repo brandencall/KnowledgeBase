@@ -1,0 +1,9 @@
+start_line=20
+end_line=85
+source=src/ingest/document_parser.cpp
+document_type=code
+element_type=function_definition
+name=DocumentParser::DocumentParser|DocumentParser::parse|DocumentParser::wordCounts|DocumentParser::sourceName
+language=cpp
+parent_id=
+hierarchy=kb::ingest|DocumentParser|DocumentParser::DocumentParser|DocumentParser::parse|DocumentParser::wordCounts|DocumentParser::sourceName
