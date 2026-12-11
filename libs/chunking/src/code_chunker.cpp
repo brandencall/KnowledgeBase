@@ -1,5 +1,6 @@
 #include "kb/chunking/code_chunker.hpp"
 
+#include "ts_utils.hpp"
 #include "uuid.hpp"
 
 #include <tree_sitter/api.h>
@@ -17,6 +18,11 @@ extern "C" const TSLanguage *tree_sitter_cpp();
 namespace kb::chunking {
 namespace {
 
+using ts::childByField;
+using ts::namedChildren;
+using ts::nodeType;
+using ts::trimCopy;
+
 std::size_t nonWhitespaceSize(std::string_view text) {
     std::size_t n = 0;
     for (unsigned char c : text) {
@@ -27,24 +33,10 @@ std::size_t nonWhitespaceSize(std::string_view text) {
     return n;
 }
 
-struct Span {
-    std::size_t start_byte = 0;
-    std::size_t end_byte = 0;
-    std::size_t start_line = 0; // 1-based
-    std::size_t end_line = 0;   // 1-based, inclusive
-};
-
-std::string nodeType(TSNode node) {
-    const char *t = ts_node_type(node);
-    return t ? std::string(t) : std::string();
-}
-
-Span nodeSpan(std::string_view source, TSNode node) {
-    Span s;
-    s.start_byte = ts_node_start_byte(node);
-    s.end_byte = ts_node_end_byte(node);
-    s.start_line = static_cast<std::size_t>(ts_node_start_point(node).row) + 1;
-    s.end_line = static_cast<std::size_t>(ts_node_end_point(node).row) + 1;
+// C++-aware span: extends type specifiers to include a trailing ';' (a C-family
+// grammar quirk) and normalizes an end point reported on the next line's column 0.
+ts::Span nodeSpan(std::string_view source, TSNode node) {
+    ts::Span s = ts::nodeSpan(node);
 
     // Some type specifiers may miss trailing ';' in the node span; extend to include it.
     const std::string t = nodeType(node);
@@ -58,6 +50,7 @@ Span nodeSpan(std::string_view source, TSNode node) {
     }
 
     // If end point is column 0 on a following line, treat end_line as previous line.
+    // Mirrors the original behavior (only when the span actually ended with a line break).
     if (s.end_line > s.start_line && ts_node_end_point(node).column == 0) {
         const char last = (s.end_byte > 0 && s.end_byte <= source.size()) ? source[s.end_byte - 1] : '\0';
         if (last == '\n' || last == '\r') {
@@ -67,39 +60,13 @@ Span nodeSpan(std::string_view source, TSNode node) {
     return s;
 }
 
-static inline std::string trimCopy(std::string_view s) {
-    std::size_t b = 0;
-    while (b < s.size() && (s[b] == ' ' || s[b] == '\t' || s[b] == '\n' || s[b] == '\r' || s[b] == '\f' || s[b] == '\v')) ++b;
-    std::size_t e = s.size();
-    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\n' || s[e - 1] == '\r' || s[e - 1] == '\f' || s[e - 1] == '\v')) --e;
-    return std::string(s.substr(b, e - b));
-}
-
 std::string_view nodeText(std::string_view source, TSNode node) {
     const auto sp = nodeSpan(source, node);
-    if (sp.start_byte >= source.size()) return {};
-    const std::size_t start = sp.start_byte;
-    const std::size_t end = std::min(sp.end_byte, source.size());
-    if (end <= start) return {};
-    return source.substr(start, end - start);
+    return ts::sliceText(source, sp.start_byte, sp.end_byte);
 }
 
 std::string textOf(std::string_view source, TSNode node) {
     return trimCopy(nodeText(source, node));
-}
-
-std::vector<TSNode> namedChildren(TSNode node) {
-    std::vector<TSNode> out;
-    const uint32_t count = ts_node_named_child_count(node);
-    out.reserve(count);
-    for (uint32_t i = 0; i < count; ++i) {
-        out.push_back(ts_node_named_child(node, i));
-    }
-    return out;
-}
-
-TSNode childByField(TSNode node, const char *name) {
-    return ts_node_child_by_field_name(node, name, static_cast<uint32_t>(std::char_traits<char>::length(name)));
 }
 
 std::string sliceSource(std::string_view source, std::size_t start_byte, std::size_t end_byte) {
