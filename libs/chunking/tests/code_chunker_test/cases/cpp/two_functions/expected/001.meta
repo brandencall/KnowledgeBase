@@ -1,0 +1,9 @@
+start_line=5
+end_line=7
+source=src/math.cpp
+document_type=code
+element_type=function_definition
+name=multiply
+language=cpp
+parent_id=
+hierarchy=multiply

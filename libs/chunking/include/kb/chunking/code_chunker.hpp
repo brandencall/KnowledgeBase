@@ -10,8 +10,9 @@ namespace kb::chunking {
 class CodeChunker : public Chunker {
 public:
     struct Config {
-        // Soft maximum chunk size in bytes used when merging/splitting nodes.
-        std::size_t max_chunk_bytes = 1500;
+        // Soft maximum chunk size, measured in non-whitespace characters
+        // (cAST-style), used when merging/splitting AST nodes.
+        std::size_t max_chunk_size = 2000;
     };
 
     CodeChunker() = default;

@@ -1,0 +1,9 @@
+start_line=3
+end_line=6
+source=src/main.cpp
+document_type=code
+element_type=function_definition
+name=main
+language=cpp
+parent_id=
+hierarchy=main

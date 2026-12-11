@@ -1,0 +1,9 @@
+start_line=1
+end_line=3
+source=src/math.cpp
+document_type=code
+element_type=function_definition
+name=add
+language=cpp
+parent_id=
+hierarchy=add

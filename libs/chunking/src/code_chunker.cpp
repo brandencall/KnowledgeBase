@@ -17,7 +17,7 @@ std::vector<Chunk> CodeChunker::chunk(std::string_view /*source*/,
     // Planned behavior:
     // - parse C++ source with tree-sitter-cpp
     // - emit semantic units (functions/classes/methods/etc.) as chunks
-    // - merge small siblings / split oversized nodes up to config_.max_chunk_bytes
+    // - merge small siblings / split oversized nodes up to config_.max_chunk_size (non-whitespace chars)
     // - populate Chunk.id (UUID), content, line range, parent_id, and metadata
     // - set metadata.document_type = "code" and metadata.language = "cpp"
     return {};
