@@ -1,5 +1,6 @@
 #include "kb/chunking/code_chunker.hpp"
 
+#include "languages/code_language_strategy.hpp"
 #include "ts_utils.hpp"
 #include "uuid.hpp"
 
@@ -8,20 +9,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-extern "C" const TSLanguage *tree_sitter_cpp();
-
 namespace kb::chunking {
 namespace {
-
-using ts::childByField;
-using ts::namedChildren;
-using ts::nodeType;
-using ts::trimCopy;
 
 std::size_t nonWhitespaceSize(std::string_view text) {
     std::size_t n = 0;
@@ -31,42 +26,6 @@ std::size_t nonWhitespaceSize(std::string_view text) {
         }
     }
     return n;
-}
-
-// C++-aware span: extends type specifiers to include a trailing ';' (a C-family
-// grammar quirk) and normalizes an end point reported on the next line's column 0.
-ts::Span nodeSpan(std::string_view source, TSNode node) {
-    ts::Span s = ts::nodeSpan(node);
-
-    // Some type specifiers may miss trailing ';' in the node span; extend to include it.
-    const std::string t = nodeType(node);
-    if (t == "class_specifier" || t == "struct_specifier" || t == "union_specifier" ||
-        t == "enum_specifier") {
-        std::size_t end = s.end_byte;
-        while (end < source.size() && (source[end] == ' ' || source[end] == '\t')) ++end;
-        if (end < source.size() && source[end] == ';') {
-            s.end_byte = end + 1;
-        }
-    }
-
-    // If end point is column 0 on a following line, treat end_line as previous line.
-    // Mirrors the original behavior (only when the span actually ended with a line break).
-    if (s.end_line > s.start_line && ts_node_end_point(node).column == 0) {
-        const char last = (s.end_byte > 0 && s.end_byte <= source.size()) ? source[s.end_byte - 1] : '\0';
-        if (last == '\n' || last == '\r') {
-            s.end_line -= 1;
-        }
-    }
-    return s;
-}
-
-std::string_view nodeText(std::string_view source, TSNode node) {
-    const auto sp = nodeSpan(source, node);
-    return ts::sliceText(source, sp.start_byte, sp.end_byte);
-}
-
-std::string textOf(std::string_view source, TSNode node) {
-    return trimCopy(nodeText(source, node));
 }
 
 std::string sliceSource(std::string_view source, std::size_t start_byte, std::size_t end_byte) {
@@ -79,120 +38,6 @@ std::string sliceSource(std::string_view source, std::size_t start_byte, std::si
     if (e > start && source[e - 1] == '\n') --e;
     if (e > start && source[e - 1] == '\r') --e;
     return std::string(source.substr(start, e - start));
-}
-
-std::string normalizedElementType(std::string_view /*source*/, TSNode node) {
-    const std::string type = nodeType(node);
-    if (type == "preproc_call") return "preproc_directive";
-    return type;
-}
-
-bool isPreproc(TSNode node) {
-    const std::string t = nodeType(node);
-    return t == "preproc_include" || t == "preproc_def" || t == "preproc_function_def" ||
-           t == "preproc_call" || t == "preproc_if" || t == "preproc_ifdef" ||
-           t == "preproc_else" || t == "preproc_elif";
-}
-
-bool isNamespace(TSNode node) { return nodeType(node) == "namespace_definition"; }
-
-std::string namespaceName(std::string_view source, TSNode node) {
-    TSNode nameNode = childByField(node, "name");
-    if (ts_node_is_null(nameNode)) {
-        auto kids = namedChildren(node);
-        for (const auto &k : kids) {
-            const std::string kt = nodeType(k);
-            if (kt == "namespace_identifier" || kt == "identifier" || kt == "nested_namespace_specifier") {
-                return textOf(source, k);
-            }
-        }
-        return "(anonymous namespace)";
-    }
-    return textOf(source, nameNode);
-}
-
-std::string extractName(std::string_view source, TSNode node) {
-    const std::string type = nodeType(node);
-
-    if (type == "function_definition") {
-        TSNode decl = childByField(node, "declarator");
-        if (ts_node_is_null(decl)) return {};
-        // walk to find identifier/qualified_identifier
-        std::vector<TSNode> stack{decl};
-        std::string best;
-        while (!stack.empty()) {
-            TSNode n = stack.back();
-            stack.pop_back();
-            const std::string nt = nodeType(n);
-            if (nt == "qualified_identifier") return textOf(source, n);
-            if (nt == "identifier" || nt == "field_identifier" || nt == "destructor_name" ||
-                nt == "operator_name") {
-                if (best.empty()) best = textOf(source, n);
-            }
-            if (nt == "function_declarator") {
-                TSNode inner = childByField(n, "declarator");
-                if (!ts_node_is_null(inner)) { stack.clear(); stack.push_back(inner); continue; }
-            }
-            auto kids = namedChildren(n);
-            for (auto it = kids.rbegin(); it != kids.rend(); ++it) stack.push_back(*it);
-        }
-        return best;
-    }
-
-    if (type == "class_specifier" || type == "struct_specifier" || type == "union_specifier" ||
-        type == "enum_specifier") {
-        TSNode nameNode = childByField(node, "name");
-        if (!ts_node_is_null(nameNode)) return textOf(source, nameNode);
-        auto kids = namedChildren(node);
-        for (const auto &k : kids) {
-            const std::string kt = nodeType(k);
-            if (kt == "type_identifier" || kt == "identifier") return textOf(source, k);
-        }
-        return {};
-    }
-
-    if (type == "declaration") {
-        TSNode decl = childByField(node, "declarator");
-        if (ts_node_is_null(decl)) return {};
-        // find function_declarator first
-        std::vector<TSNode> stack{decl};
-        TSNode funcDecl;
-        while (!stack.empty()) {
-            TSNode n = stack.back(); stack.pop_back();
-            if (nodeType(n) == "function_declarator") { funcDecl = n; break; }
-            auto kids = namedChildren(n);
-            for (auto it = kids.rbegin(); it != kids.rend(); ++it) stack.push_back(*it);
-        }
-        TSNode target = ts_node_is_null(funcDecl) ? decl : funcDecl;
-        TSNode inner = childByField(target, "declarator");
-        if (ts_node_is_null(inner)) {
-            // maybe direct
-            inner = target;
-        }
-        std::vector<TSNode> st{inner};
-        while (!st.empty()) {
-            TSNode n = st.back(); st.pop_back();
-            const std::string nt = nodeType(n);
-            if (nt == "qualified_identifier" || nt == "identifier" || nt == "field_identifier" ||
-                nt == "destructor_name" || nt == "operator_name") {
-                return textOf(source, n);
-            }
-            auto kids = namedChildren(n);
-            for (auto it = kids.rbegin(); it != kids.rend(); ++it) st.push_back(*it);
-        }
-        return {};
-    }
-
-    if (type == "preproc_def" || type == "preproc_function_def") {
-        TSNode nameNode = childByField(node, "name");
-        if (!ts_node_is_null(nameNode)) return textOf(source, nameNode);
-    }
-
-    return {};
-}
-
-std::size_t nodeNws(std::string_view source, TSNode node) {
-    return nonWhitespaceSize(nodeText(source, node));
 }
 
 struct Unit {
@@ -211,28 +56,31 @@ struct Unit {
     bool is_definition = false;
 };
 
+std::size_t nodeNws(std::string_view source, TSNode node, const CodeLanguageStrategy& lang) {
+    const auto sp = lang.nodeSpan(source, node);
+    return nonWhitespaceSize(ts::sliceText(source, sp.start_byte, sp.end_byte));
+}
+
 Unit makeUnitFromNode(std::string_view source, TSNode node,
                       const std::vector<std::string> &scope,
-                      bool inClassContext) {
+                      bool inContainerContext,
+                      const CodeLanguageStrategy& lang) {
     Unit u;
-    const auto sp = nodeSpan(source, node);
+    const auto sp = lang.nodeSpan(source, node);
     u.start_byte = sp.start_byte;
     u.end_byte = sp.end_byte;
     u.start_line = sp.start_line;
     u.end_line = sp.end_line;
-    u.element_type = normalizedElementType(source, node);
-    u.name = extractName(source, node);
+    u.element_type = lang.elementType(source, node);
+    u.name = lang.nodeName(source, node);
     u.scope_hierarchy = scope;
-    u.is_preproc = isPreproc(node);
+    u.is_preproc = lang.isPreproc(node);
     u.is_definition = !u.is_preproc;
     u.nws = nonWhitespaceSize(sliceSource(source, u.start_byte, u.end_byte));
 
-    // Qualify method names when inside class scope.
-    if (inClassContext && nodeType(node) == "function_definition" && !scope.empty() && !u.name.empty()) {
-        const std::string &className = scope.back();
-        if (u.name.find("::") == std::string::npos) {
-            u.name = className + "::" + u.name;
-        }
+    // Qualify method names when inside a container scope.
+    if (inContainerContext && lang.isFunctionDef(node)) {
+        u.name = lang.qualifyName(u.name, scope, inContainerContext);
     }
     u.leaf_hierarchy = u.name;
     return u;
@@ -242,7 +90,8 @@ void collectUnits(std::string_view source, TSNode node,
                   const std::vector<std::string> &scope,
                   std::size_t maxChunkSize,
                   std::vector<Unit> &out,
-                  bool inClassContext);
+                  bool inContainerContext,
+                  const CodeLanguageStrategy& lang);
 
 Unit makeMergedUnit(const Unit &a, const Unit &b, std::string_view source) {
     Unit u = a;
@@ -280,7 +129,7 @@ std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units, 
     while (i < units.size()) {
         Unit cur = units[i++];
 
-        // If it's a preproc unit, try to absorb into following definition.
+        // If it's a preproc/attachable leader unit, try to absorb into following definition.
         if (cur.is_preproc) {
             // Bundle contiguous preproc units first.
             while (i < units.size() && units[i].is_preproc) {
@@ -318,9 +167,7 @@ std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units, 
 
         // Definition unit: greedily pack with following definition units of same scope.
         while (i < units.size() && units[i].is_definition) {
-            // Don't merge across different scope prefixes (shouldn't happen in same list) or different kinds? 
-            // Allow merging defs together (paper: greedy packing siblings).
-            // But avoid merging when scopes differ.
+            // Don't merge across different scope prefixes.
             if (units[i].scope_hierarchy != cur.scope_hierarchy) break;
             const std::size_t combined = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i].end_byte));
             if (combined > maxChunkSize) break;
@@ -337,15 +184,17 @@ static void collectUnitsRaw(std::string_view source, TSNode node,
                             const std::vector<std::string> &scope,
                             std::size_t maxChunkSize,
                             std::vector<Unit> &locals,
-                            bool inClassContext);
+                            bool inContainerContext,
+                            const CodeLanguageStrategy& lang);
 
 void collectUnits(std::string_view source, TSNode node,
                   const std::vector<std::string> &scope,
                   std::size_t maxChunkSize,
                   std::vector<Unit> &out,
-                  bool inClassContext) {
+                  bool inContainerContext,
+                  const CodeLanguageStrategy& lang) {
     std::vector<Unit> locals;
-    collectUnitsRaw(source, node, scope, maxChunkSize, locals, inClassContext);
+    collectUnitsRaw(source, node, scope, maxChunkSize, locals, inContainerContext, lang);
     auto merged = greedyMerge(source, std::move(locals), maxChunkSize);
     out.insert(out.end(), merged.begin(), merged.end());
 }
@@ -354,25 +203,20 @@ static void collectUnitsRaw(std::string_view source, TSNode node,
                             const std::vector<std::string> &scope,
                             std::size_t maxChunkSize,
                             std::vector<Unit> &locals,
-                            bool inClassContext) {
-    auto kids = namedChildren(node);
+                            bool inContainerContext,
+                            const CodeLanguageStrategy& lang) {
+    auto kids = ts::namedChildren(node);
 
     for (const auto &k : kids) {
-        const std::string kt = nodeType(k);
-        if (kt == "comment" || kt == "access_specifier") continue;
+        if (lang.isIgnored(k)) continue;
 
-        if (kt == "namespace_definition") {
+        if (lang.isNamespace(k)) {
             std::vector<std::string> newScope = scope;
-            newScope.push_back(namespaceName(source, k));
-            TSNode body = childByField(k, "body");
-            if (ts_node_is_null(body)) {
-                for (const auto &c : namedChildren(k)) {
-                    if (nodeType(c) == "declaration_list") { body = c; break; }
-                }
-            }
+            newScope.push_back(lang.scopeName(source, k));
+            TSNode body = lang.bodyNode(k);
             if (!ts_node_is_null(body)) {
                 std::vector<Unit> nsUnits;
-                collectUnitsRaw(source, body, newScope, maxChunkSize, nsUnits, false);
+                collectUnitsRaw(source, body, newScope, maxChunkSize, nsUnits, false, lang);
 
                 if (!locals.empty() && locals.back().is_preproc && !nsUnits.empty()) {
                     // Prepend trailing preproc run so it can be absorbed into the first def
@@ -393,77 +237,62 @@ static void collectUnitsRaw(std::string_view source, TSNode node,
             continue;
         }
 
-        if (kt == "class_specifier" || kt == "struct_specifier" || kt == "union_specifier" ||
-            kt == "enum_specifier") {
-            const std::size_t sz = nodeNws(source, k);
-            TSNode body = childByField(k, "body");
-            if (ts_node_is_null(body)) {
-                for (const auto &c : namedChildren(k)) {
-                    const std::string ct = nodeType(c);
-                    if (ct == "field_declaration_list" || ct == "enumerator_list") { body = c; break; }
-                }
-            }
-            bool hasMethodDefs = false;
-            if (!ts_node_is_null(body)) {
-                for (const auto &c : namedChildren(body)) {
-                    if (nodeType(c) == "function_definition") { hasMethodDefs = true; break; }
-                }
-            }
+        if (lang.isContainer(k)) {
+            const std::size_t sz = nodeNws(source, k, lang);
+            TSNode body = lang.bodyNode(k);
 
-            if (!ts_node_is_null(body) && hasMethodDefs && sz > maxChunkSize) {
-                // Split: recurse into body, emit methods as units in class scope.
-                std::vector<std::string> classScope = scope;
-                const std::string nm = extractName(source, k);
-                if (!nm.empty()) classScope.push_back(nm);
-                std::vector<Unit> methodUnits;
-                collectUnitsRaw(source, body, classScope, maxChunkSize, methodUnits, true);
-                methodUnits = greedyMerge(source, std::move(methodUnits), maxChunkSize);
-                locals.insert(locals.end(), methodUnits.begin(), methodUnits.end());
+            if (lang.shouldSplitContainer(k, body, sz, maxChunkSize)) {
+                // Split: recurse into body, emit member defs as units in container scope.
+                std::vector<std::string> containerScope = scope;
+                const std::string nm = lang.nodeName(source, k);
+                if (!nm.empty()) containerScope.push_back(nm);
+                std::vector<Unit> memberUnits;
+                collectUnitsRaw(source, body, containerScope, maxChunkSize, memberUnits, true, lang);
+                memberUnits = greedyMerge(source, std::move(memberUnits), maxChunkSize);
+                locals.insert(locals.end(), memberUnits.begin(), memberUnits.end());
                 continue;
             }
 
             // Keep whole (possibly absorbable by preproc later).
-            locals.push_back(makeUnitFromNode(source, k, scope, false));
+            locals.push_back(makeUnitFromNode(source, k, scope, false, lang));
             continue;
         }
 
-        if (kt == "function_definition") {
-            const std::size_t sz = nodeNws(source, k);
+        if (lang.isFunctionDef(k)) {
+            const std::size_t sz = nodeNws(source, k, lang);
             if (sz > maxChunkSize) {
-                // Split oversized function by statement groups.
-                TSNode body = childByField(k, "body");
-                if (!ts_node_is_null(body) && nodeType(body) == "compound_statement") {
-                    auto stmts = namedChildren(body);
+                TSNode body = lang.functionSplitBody(k);
+                if (!ts_node_is_null(body)) {
+                    auto stmts = ts::namedChildren(body);
                     std::vector<std::string> fnScope = scope;
-                    std::string nm = extractName(source, k);
-                    // qualify if in class
-                    std::string qname = nm;
-                    if (inClassContext && !scope.empty() && !nm.empty() && nm.find("::") == std::string::npos) {
-                        qname = scope.back() + "::" + nm;
-                    }
+                    std::string nm = lang.nodeName(source, k);
+                    // qualify if in container
+                    std::string qname = lang.qualifyName(nm, scope, inContainerContext);
                     if (!qname.empty()) fnScope.push_back(qname);
 
                     std::size_t idx = 0;
                     while (idx < stmts.size()) {
                         std::size_t j = idx;
-                        std::size_t startB = nodeSpan(source, stmts[idx]).start_byte;
-                        std::size_t startL = nodeSpan(source, stmts[idx]).start_line;
-                        std::size_t endB = nodeSpan(source, stmts[idx]).end_byte;
-                        std::size_t endL = nodeSpan(source, stmts[idx]).end_line;
-                        std::size_t acc = nodeNws(source, stmts[idx]);
+                        const auto firstSpan = lang.nodeSpan(source, stmts[idx]);
+                        std::size_t startB = firstSpan.start_byte;
+                        std::size_t startL = firstSpan.start_line;
+                        std::size_t endB = firstSpan.end_byte;
+                        std::size_t endL = firstSpan.end_line;
+                        std::size_t acc = nodeNws(source, stmts[idx], lang);
                         ++j;
                         while (j < stmts.size()) {
-                            const std::size_t ssz = nodeNws(source, stmts[j]);
+                            const std::size_t ssz = nodeNws(source, stmts[j], lang);
                             if (acc + ssz > maxChunkSize) break;
                             acc += ssz;
-                            endB = nodeSpan(source, stmts[j]).end_byte;
-                            endL = nodeSpan(source, stmts[j]).end_line;
+                            const auto s = lang.nodeSpan(source, stmts[j]);
+                            endB = s.end_byte;
+                            endL = s.end_line;
                             ++j;
                         }
                         Unit u;
                         u.start_byte = startB; u.end_byte = endB;
                         u.start_line = startL; u.end_line = endL;
-                        u.element_type = "function_definition";
+                        u.element_type = lang.elementType(source, k);
                         u.name = qname;
                         u.scope_hierarchy = scope;
                         u.leaf_hierarchy = qname;
@@ -473,23 +302,22 @@ static void collectUnitsRaw(std::string_view source, TSNode node,
                         idx = j;
                     }
                     if (stmts.empty()) {
-                        locals.push_back(makeUnitFromNode(source, k, scope, inClassContext));
+                        locals.push_back(makeUnitFromNode(source, k, scope, inContainerContext, lang));
                     }
                     continue;
                 }
             }
-            locals.push_back(makeUnitFromNode(source, k, scope, inClassContext));
+            locals.push_back(makeUnitFromNode(source, k, scope, inContainerContext, lang));
             continue;
         }
 
-        // Skip member/non-semantic declarations when splitting a class body.
-        if (inClassContext && (kt == "field_declaration" || kt == "alias_declaration" ||
-            kt == "static_assert_declaration" || kt == "using_declaration" || kt == "type_definition")) {
+        // Skip member/non-semantic declarations when splitting a container body.
+        if (inContainerContext && lang.skipInContainer(k)) {
             continue;
         }
 
         // Preproc and other top-level nodes (function declarations, etc.)
-        locals.push_back(makeUnitFromNode(source, k, scope, inClassContext));
+        locals.push_back(makeUnitFromNode(source, k, scope, inContainerContext, lang));
     }
 }
 
@@ -499,9 +327,12 @@ CodeChunker::CodeChunker(Config config) : config_(config) {}
 
 bool CodeChunker::canParse(std::string_view source,
                            std::string_view /*source_path*/) const {
+    auto lang = makeCodeLanguageStrategy(config_.language);
+    if (!lang) return false;
+
     TSParser *parser = ts_parser_new();
     if (!parser) return false;
-    ts_parser_set_language(parser, tree_sitter_cpp());
+    ts_parser_set_language(parser, lang->tsLanguage());
 
     TSTree *tree = ts_parser_parse_string(parser, nullptr, source.data(),
                                           static_cast<uint32_t>(source.size()));
@@ -521,9 +352,12 @@ std::vector<Chunk> CodeChunker::chunk(std::string_view source,
     std::vector<Chunk> result;
     if (source.empty()) return result;
 
+    auto lang = makeCodeLanguageStrategy(config_.language);
+    if (!lang) return result;
+
     TSParser *parser = ts_parser_new();
     if (!parser) return result;
-    ts_parser_set_language(parser, tree_sitter_cpp());
+    ts_parser_set_language(parser, lang->tsLanguage());
 
     TSTree *tree = ts_parser_parse_string(parser, nullptr, source.data(),
                                           static_cast<uint32_t>(source.size()));
@@ -535,7 +369,7 @@ std::vector<Chunk> CodeChunker::chunk(std::string_view source,
     TSNode root = ts_tree_root_node(tree);
 
     std::vector<Unit> units;
-    collectUnits(source, root, {}, config_.max_chunk_size, units, false);
+    collectUnits(source, root, {}, config_.max_chunk_size, units, false, *lang);
 
     for (const auto &u : units) {
         Chunk c;
@@ -547,18 +381,13 @@ std::vector<Chunk> CodeChunker::chunk(std::string_view source,
         c.metadata.document_type = "code";
         c.metadata.element_type = u.element_type;
         c.metadata.name = u.name;
-        c.metadata.language = "cpp";
+        c.metadata.language = std::string(lang->languageName());
         c.parent_id = "";
 
         // Build hierarchy: scope prefix + leaf (leaf may be pipe-joined for merged units)
         std::vector<std::string> hier = u.scope_hierarchy;
         if (!u.leaf_hierarchy.empty()) {
-            // split leaf_hierarchy by '|' but be mindful - names themselves don't contain '|' normally
-            // but we joined with '|'. Also scope prefix is already in hier.
-            // For merged units, leaf_hierarchy is like "a|b" and each corresponds to a name that should
-            // be appended as a separate hierarchy element? 
-            // Look at fixtures: "add|multiply" => hierarchy ["add","multiply"]
-            // "kb::chunking|(anonymous namespace)|countLines|normalizeNewlines" => scope gave first two, leaf gave "countLines|normalizeNewlines"
+            // split leaf_hierarchy by '|'
             std::size_t start = 0;
             while (start <= u.leaf_hierarchy.size()) {
                 auto pos = u.leaf_hierarchy.find('|', start);

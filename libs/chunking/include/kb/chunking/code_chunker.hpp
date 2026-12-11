@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 #include "kb/chunking/chunker.hpp"
 
@@ -13,6 +14,8 @@ public:
         // Soft maximum chunk size, measured in non-whitespace characters
         // (cAST-style), used when merging/splitting AST nodes.
         std::size_t max_chunk_size = 2000;
+        // Language/grammar to use (e.g. "cpp"). Defaults to C++.
+        std::string language = "cpp";
     };
 
     CodeChunker() = default;
