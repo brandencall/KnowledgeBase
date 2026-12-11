@@ -1,8 +1,8 @@
 #include "kb/chunking/code_chunker.hpp"
 
-#include <tree_sitter/api.h>
+#include "uuid.hpp"
 
-#include <uuid/uuid.h>
+#include <tree_sitter/api.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -16,14 +16,6 @@ extern "C" const TSLanguage *tree_sitter_cpp();
 
 namespace kb::chunking {
 namespace {
-
-std::string makeUuid() {
-    uuid_t id{};
-    uuid_generate_random(id);
-    char buf[37] = {};
-    uuid_unparse_lower(id, buf);
-    return std::string(buf);
-}
 
 std::size_t nonWhitespaceSize(std::string_view text) {
     std::size_t n = 0;

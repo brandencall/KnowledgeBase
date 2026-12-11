@@ -1,6 +1,6 @@
 #include "kb/chunking/text_chunker.hpp"
 
-#include <uuid/uuid.h>
+#include "uuid.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -11,15 +11,6 @@
 
 namespace kb::chunking {
 namespace {
-
-std::string makeUuid() {
-    uuid_t id{};
-    uuid_generate_random(id);
-
-    char buf[37] = {};
-    uuid_unparse_lower(id, buf);
-    return std::string(buf);
-}
 
 std::size_t lineNumberAt(std::string_view source, std::size_t pos) {
     // 1-based line number of the character at `pos`.
