@@ -13,4 +13,5 @@ endif()
 include(cmake/Dependencies.cmake)
 
 add_subdirectory(libs/chunking)
+add_subdirectory(libs/vector_store)
 add_subdirectory(apps/cli)

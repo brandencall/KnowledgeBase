@@ -101,3 +101,19 @@ if(NOT tree_sitter_python_POPULATED)
   )
   target_link_libraries(tree-sitter-python PUBLIC tree-sitter)
 endif()
+
+# nlohmann_json (header-only JSON library)
+FetchContent_Declare(
+  nlohmann_json
+  GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG        v3.11.3
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+# cpp-httplib (header-only HTTP/HTTPS client-server library)
+FetchContent_Declare(
+  cpp_httplib
+  GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+  GIT_TAG        v0.18.3
+)
+FetchContent_MakeAvailable(cpp_httplib)
