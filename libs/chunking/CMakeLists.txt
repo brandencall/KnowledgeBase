@@ -1,6 +1,7 @@
 add_library(kb_chunking
   src/code_chunker.cpp
   src/languages/cpp_language_strategy.cpp
+  src/languages/python_language_strategy.cpp
   src/text_chunker.cpp
 )
 add_library(kb::chunking ALIAS kb_chunking)
@@ -24,6 +25,7 @@ target_link_libraries(kb_chunking
   PUBLIC
     tree-sitter
     tree-sitter-cpp
+    tree-sitter-python
     ${UUID_LIBRARIES}
 )
 

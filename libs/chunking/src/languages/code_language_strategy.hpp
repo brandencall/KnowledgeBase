@@ -49,6 +49,11 @@ public:
     virtual bool shouldSplitContainer(TSNode container, TSNode body,
                                       std::size_t nws, std::size_t maxChunkSize) const = 0;
 
+    // When true, contiguous leader units (isPreproc) are absorbed into the following
+    // definition when they fit within max_chunk_size (C/C++ preproc behavior).
+    // When false, leader units are emitted as their own (merged) chunk(s).
+    virtual bool attachLeadersToDefinition() const = 0;
+
     // Nodes to skip when recursing inside a container body.
     virtual bool skipInContainer(TSNode node) const = 0;
 

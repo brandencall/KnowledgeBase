@@ -47,3 +47,5 @@ struct ChunkRange {
     return std::to_string(start_line) + ":" + std::to_string(end_line);
   }
 };
+
+} // namespace kb::chunking

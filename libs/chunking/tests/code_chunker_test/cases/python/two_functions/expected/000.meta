@@ -1,0 +1,9 @@
+start_line=1
+end_line=6
+source=math_utils.py
+document_type=code
+element_type=function_definition
+name=add|multiply
+language=python
+parent_id=
+hierarchy=add|multiply

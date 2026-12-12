@@ -1,0 +1,9 @@
+start_line=21
+end_line=30
+source=records.py
+document_type=code
+element_type=function_definition
+name=normalize_record
+language=python
+parent_id=
+hierarchy=normalize_record

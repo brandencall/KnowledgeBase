@@ -54,6 +54,7 @@ struct Unit {
     std::size_t nws = 0;
     bool is_preproc = false;
     bool is_definition = false;
+    bool attach_to_definition = false; // when leader, may absorb into following def
 };
 
 std::size_t nodeNws(std::string_view source, TSNode node, const CodeLanguageStrategy& lang) {
@@ -76,6 +77,8 @@ Unit makeUnitFromNode(std::string_view source, TSNode node,
     u.scope_hierarchy = scope;
     u.is_preproc = lang.isPreproc(node);
     u.is_definition = !u.is_preproc;
+    // Preproc/import leaders follow language policy (C++ attaches, Python does not).
+    u.attach_to_definition = lang.attachLeadersToDefinition() && u.is_preproc;
     u.nws = nonWhitespaceSize(sliceSource(source, u.start_byte, u.end_byte));
 
     // Qualify method names when inside a container scope.
@@ -83,6 +86,17 @@ Unit makeUnitFromNode(std::string_view source, TSNode node,
         u.name = lang.qualifyName(u.name, scope, inContainerContext);
     }
     u.leaf_hierarchy = u.name;
+
+    // Comments are chunked as normal units but should attach to the following
+    // definition so they stay with the code they document.
+    if (!u.is_preproc && lang.elementType(source, node) == "comment") {
+        u.is_preproc = true;
+        u.is_definition = false;
+        u.attach_to_definition = true;
+        // keep name/hierarchy empty
+        u.name.clear();
+        u.leaf_hierarchy.clear();
+    }
     return u;
 }
 
@@ -123,7 +137,8 @@ Unit absorbPreprocIntoDef(const Unit &preproc, const Unit &def, std::string_view
     return u;
 }
 
-std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units, std::size_t maxChunkSize) {
+std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units,
+                              std::size_t maxChunkSize, bool attachLeadersToDefinition) {
     std::vector<Unit> merged;
     std::size_t i = 0;
     while (i < units.size()) {
@@ -131,12 +146,31 @@ std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units, 
 
         // If it's a preproc/attachable leader unit, try to absorb into following definition.
         if (cur.is_preproc) {
-            // Bundle contiguous preproc units first.
+            auto isCommentLeader = [&](const Unit& u) {
+                return u.attach_to_definition && u.element_type == "comment";
+            };
+            auto nextIsDef = [&](std::size_t idx) {
+                return idx < units.size() && units[idx].is_definition;
+            };
+            auto isDocCommentLeader = [&](std::size_t idx) {
+                return idx < units.size() && isCommentLeader(units[idx]) && nextIsDef(idx + 1);
+            };
+
+            // Bundle contiguous leader units first (same scope and same attachability).
             while (i < units.size() && units[i].is_preproc) {
+                if (units[i].scope_hierarchy != cur.scope_hierarchy) break;
+                if (units[i].attach_to_definition != cur.attach_to_definition) break;
+                // Don't swallow a doc comment (comment leader followed by a def) into a
+                // preceding leader block (e.g. module comment/imports). Keep it for the def.
+                if (isDocCommentLeader(i)) break;
                 const std::size_t combined = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i].end_byte));
                 if (combined > maxChunkSize && cur.end_byte > cur.start_byte) break;
                 Unit next = units[i++];
-                // merge preproc metadata: keep first element_type, join names
+                // merge leader metadata: keep first element_type, join names
+                // but prefer a non-comment leader type over a comment leader type.
+                if (cur.element_type == "comment" && next.element_type != "comment") {
+                    cur.element_type = next.element_type;
+                }
                 cur.end_byte = next.end_byte;
                 cur.end_line = next.end_line;
                 cur.nws = combined;
@@ -147,8 +181,49 @@ std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units, 
                     else cur.leaf_hierarchy = next.leaf_hierarchy;
                 }
             }
-            // Try to absorb into following definition if it fits.
-            if (i < units.size() && units[i].is_definition) {
+            // Merge an attachable leading comment into a following non-comment leader run
+            // (e.g. Python module comment + imports) to avoid orphan comment chunks.
+            if (isCommentLeader(cur) && i < units.size() && units[i].is_preproc &&
+                !isCommentLeader(units[i]) && units[i].scope_hierarchy == cur.scope_hierarchy) {
+                const std::size_t combined0 = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i].end_byte));
+                if (combined0 <= maxChunkSize || cur.end_byte == cur.start_byte) {
+                    Unit next = units[i++];
+                    next.start_byte = cur.start_byte;
+                    next.start_line = cur.start_line;
+                    next.nws = combined0;
+                    cur = next;
+                    // continue bundling the rest of the same-attachability leader run
+                    while (i < units.size() && units[i].is_preproc &&
+                           units[i].attach_to_definition == cur.attach_to_definition &&
+                           units[i].scope_hierarchy == cur.scope_hierarchy) {
+                        if (isDocCommentLeader(i)) break;
+                        const std::size_t combined = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i].end_byte));
+                        if (combined > maxChunkSize && cur.end_byte > cur.start_byte) break;
+                        Unit n2 = units[i++];
+                        if (cur.element_type == "comment" && n2.element_type != "comment") {
+                            cur.element_type = n2.element_type;
+                        }
+                        cur.end_byte = n2.end_byte;
+                        cur.end_line = n2.end_line;
+                        cur.nws = combined;
+                        if (!n2.name.empty()) {
+                            if (!cur.name.empty()) cur.name += "|" + n2.name;
+                            else cur.name = n2.name;
+                            if (!cur.leaf_hierarchy.empty()) cur.leaf_hierarchy += "|" + n2.leaf_hierarchy;
+                            else cur.leaf_hierarchy = n2.leaf_hierarchy;
+                        }
+                    }
+                }
+            }
+            auto scopeCompatible = [](const std::vector<std::string>& leaderScope,
+                                      const std::vector<std::string>& defScope) {
+                // Allow same-scope attachment, or a top-level leader attaching to a
+                // namespaced definition (e.g. file comment/include before namespace).
+                return leaderScope == defScope || leaderScope.empty();
+            };
+            // Optionally absorb into following definition if it fits (C/C++ preproc/comment behavior).
+            if (cur.attach_to_definition && i < units.size() && units[i].is_definition &&
+                scopeCompatible(cur.scope_hierarchy, units[i].scope_hierarchy)) {
                 const std::size_t combined = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i].end_byte));
                 if (combined <= maxChunkSize) {
                     Unit def = units[i++];
@@ -159,9 +234,57 @@ std::vector<Unit> greedyMerge(std::string_view source, std::vector<Unit> units, 
                     continue;
                 }
             } else {
-                // No following def to absorb into; emit preproc as-is.
+                // If an attachable leader (e.g. module comment + imports) is followed by a
+                // doc comment leader which attaches to a def, try to absorb the whole group
+                // (leader + doc comment + def) when it fits.
+                if (cur.attach_to_definition && i + 1 < units.size() && units[i].is_preproc &&
+                    units[i].attach_to_definition && units[i + 1].is_definition &&
+                    scopeCompatible(cur.scope_hierarchy, units[i + 1].scope_hierarchy) &&
+                    scopeCompatible(units[i].scope_hierarchy, units[i + 1].scope_hierarchy)) {
+                    const std::size_t combined = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i + 1].end_byte));
+                    if (combined <= maxChunkSize) {
+                        Unit doc = units[i++];
+                        Unit def = units[i++];
+                        // absorb doc comment into def, then absorb cur leader block into that def
+                        Unit defWithDoc = absorbPreprocIntoDef(doc, def, source);
+                        cur = absorbPreprocIntoDef(cur, defWithDoc, source);
+                        // fall through to def-packing loop below
+                    } else {
+                        // can't fit the whole group; emit leader block and let doc+def be handled next
+                        merged.push_back(cur);
+                        continue;
+                    }
+                } else {
+                // If an attachable leader (e.g. a module comment) can't attach to a def but
+                // is followed by a non-attachable leader (e.g. Python imports), merge into that
+                // leader so we don't emit an orphan comment chunk.
+                if (cur.attach_to_definition && i < units.size() && units[i].is_preproc &&
+                    !units[i].attach_to_definition && units[i].scope_hierarchy == cur.scope_hierarchy) {
+                    const std::size_t combined = nonWhitespaceSize(sliceSource(source, cur.start_byte, units[i].end_byte));
+                    if (combined <= maxChunkSize || cur.end_byte == cur.start_byte) {
+                        Unit next = units[i++];
+                        next.start_byte = cur.start_byte;
+                        next.start_line = cur.start_line;
+                        next.nws = combined;
+                        // keep next's (import) metadata/attachability
+                        merged.push_back(next);
+                        continue;
+                    }
+                }
+                // No following def to absorb into: if this is a trailing attachable comment,
+                // merge it into the previous definition when possible to avoid orphan chunks.
+                if (cur.attach_to_definition && !merged.empty() && merged.back().is_definition &&
+                    scopeCompatible(cur.scope_hierarchy, merged.back().scope_hierarchy)) {
+                    const std::size_t combined = nonWhitespaceSize(sliceSource(source, merged.back().start_byte, cur.end_byte));
+                    if (combined <= maxChunkSize) {
+                        merged.back() = makeMergedUnit(merged.back(), cur, source);
+                        continue;
+                    }
+                }
+                // Emit leader/import chunk as its own (possibly merged) unit.
                 merged.push_back(cur);
                 continue;
+                }
             }
         }
 
@@ -195,7 +318,7 @@ void collectUnits(std::string_view source, TSNode node,
                   const CodeLanguageStrategy& lang) {
     std::vector<Unit> locals;
     collectUnitsRaw(source, node, scope, maxChunkSize, locals, inContainerContext, lang);
-    auto merged = greedyMerge(source, std::move(locals), maxChunkSize);
+    auto merged = greedyMerge(source, std::move(locals), maxChunkSize, lang.attachLeadersToDefinition());
     out.insert(out.end(), merged.begin(), merged.end());
 }
 
@@ -218,19 +341,10 @@ static void collectUnitsRaw(std::string_view source, TSNode node,
                 std::vector<Unit> nsUnits;
                 collectUnitsRaw(source, body, newScope, maxChunkSize, nsUnits, false, lang);
 
-                if (!locals.empty() && locals.back().is_preproc && !nsUnits.empty()) {
-                    // Prepend trailing preproc run so it can be absorbed into the first def
-                    // inside the namespace, then greedily pack.
-                    std::size_t preStart = locals.size();
-                    while (preStart > 0 && locals[preStart - 1].is_preproc) --preStart;
-                    std::vector<Unit> combined;
-                    combined.insert(combined.end(), locals.begin() + static_cast<std::ptrdiff_t>(preStart), locals.end());
-                    combined.insert(combined.end(), nsUnits.begin(), nsUnits.end());
-                    locals.erase(locals.begin() + static_cast<std::ptrdiff_t>(preStart), locals.end());
-                    nsUnits = greedyMerge(source, std::move(combined), maxChunkSize);
-                } else {
-                    nsUnits = greedyMerge(source, std::move(nsUnits), maxChunkSize);
-                }
+                // Note: do NOT pull trailing leaders from the outer scope into the namespace.
+                // A comment/leader at the end of a namespace belongs to the outer scope, not the
+                // next definition inside the namespace.
+                nsUnits = greedyMerge(source, std::move(nsUnits), maxChunkSize, lang.attachLeadersToDefinition());
 
                 locals.insert(locals.end(), nsUnits.begin(), nsUnits.end());
             }
@@ -248,7 +362,7 @@ static void collectUnitsRaw(std::string_view source, TSNode node,
                 if (!nm.empty()) containerScope.push_back(nm);
                 std::vector<Unit> memberUnits;
                 collectUnitsRaw(source, body, containerScope, maxChunkSize, memberUnits, true, lang);
-                memberUnits = greedyMerge(source, std::move(memberUnits), maxChunkSize);
+                memberUnits = greedyMerge(source, std::move(memberUnits), maxChunkSize, lang.attachLeadersToDefinition());
                 locals.insert(locals.end(), memberUnits.begin(), memberUnits.end());
                 continue;
             }

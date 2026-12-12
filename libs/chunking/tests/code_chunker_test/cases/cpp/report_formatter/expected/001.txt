@@ -1,3 +1,8 @@
+struct ReportItem {
+    std::string label;
+    double value = 0.0;
+};
+
 class ReportFormatter {
 public:
     explicit ReportFormatter(std::string title);
@@ -16,3 +21,5 @@ private:
 };
 
 std::string makeReportId(std::string_view prefix, std::size_t number);
+
+} // namespace kb::report

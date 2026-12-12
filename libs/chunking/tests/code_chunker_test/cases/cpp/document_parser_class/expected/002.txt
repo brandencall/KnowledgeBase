@@ -25,3 +25,8 @@ static bool isHeading(const std::string& line) {
             value.pop_back();
         }
     }
+
+    std::string source_name_;
+};
+
+} // namespace kb::ingest

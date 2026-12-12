@@ -1,0 +1,9 @@
+start_line=10
+end_line=18
+source=records.py
+document_type=code
+element_type=function_definition
+name=load_records
+language=python
+parent_id=
+hierarchy=load_records

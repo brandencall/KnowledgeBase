@@ -1,0 +1,9 @@
+start_line=1
+end_line=13
+source=report.py
+document_type=code
+element_type=class_definition
+name=ReportFormatter
+language=python
+parent_id=
+hierarchy=ReportFormatter

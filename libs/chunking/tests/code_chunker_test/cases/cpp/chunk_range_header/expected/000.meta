@@ -1,5 +1,5 @@
 start_line=1
-end_line=49
+end_line=51
 source=include/kb/chunking/chunk_range.h
 document_type=code
 element_type=struct_specifier

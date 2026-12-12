@@ -1,0 +1,9 @@
+start_line=42
+end_line=48
+source=records.py
+document_type=code
+element_type=function_definition
+name=write_records_json
+language=python
+parent_id=
+hierarchy=write_records_json

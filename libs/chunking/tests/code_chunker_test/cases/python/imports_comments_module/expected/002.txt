@@ -1,0 +1,10 @@
+# Normalize a single record.
+def normalize_record(record: dict[str, str]) -> dict[str, str]:
+    # Trim whitespace and drop empty keys.
+    cleaned: dict[str, str] = {}
+    for key, value in record.items():
+        name = key.strip()
+        if not name:
+            continue
+        cleaned[name] = value.strip()
+    return cleaned

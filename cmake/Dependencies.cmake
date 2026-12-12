@@ -75,3 +75,29 @@ if(NOT tree_sitter_cpp_POPULATED)
   )
   target_link_libraries(tree-sitter-cpp PUBLIC tree-sitter)
 endif()
+
+# tree-sitter-python grammar
+FetchContent_Declare(
+  tree_sitter_python
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-python.git
+  GIT_TAG        v0.25.0
+)
+FetchContent_GetProperties(tree_sitter_python)
+if(NOT tree_sitter_python_POPULATED)
+  if(POLICY CMP0169)
+    cmake_policy(PUSH)
+    cmake_policy(SET CMP0169 OLD)
+  endif()
+  FetchContent_Populate(tree_sitter_python)
+  if(POLICY CMP0169)
+    cmake_policy(POP)
+  endif()
+  add_library(tree-sitter-python STATIC
+    ${tree_sitter_python_SOURCE_DIR}/src/parser.c
+    ${tree_sitter_python_SOURCE_DIR}/src/scanner.c
+  )
+  target_include_directories(tree-sitter-python
+    PUBLIC ${tree_sitter_python_SOURCE_DIR}/bindings/c
+  )
+  target_link_libraries(tree-sitter-python PUBLIC tree-sitter)
+endif()

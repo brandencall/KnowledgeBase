@@ -1,0 +1,19 @@
+total += static_cast<std::size_t>(values.size() > 509 ? values[509 % values.size()] : 509);
+    total += static_cast<std::size_t>(values.size() > 510 ? values[510 % values.size()] : 510);
+    total += static_cast<std::size_t>(values.size() > 511 ? values[511 % values.size()] : 511);
+    total += static_cast<std::size_t>(values.size() > 512 ? values[512 % values.size()] : 512);
+    total += static_cast<std::size_t>(values.size() > 513 ? values[513 % values.size()] : 513);
+    total += static_cast<std::size_t>(values.size() > 514 ? values[514 % values.size()] : 514);
+    total += static_cast<std::size_t>(values.size() > 515 ? values[515 % values.size()] : 515);
+    total += static_cast<std::size_t>(values.size() > 516 ? values[516 % values.size()] : 516);
+    total += static_cast<std::size_t>(values.size() > 517 ? values[517 % values.size()] : 517);
+    total += static_cast<std::size_t>(values.size() > 518 ? values[518 % values.size()] : 518);
+    total += static_cast<std::size_t>(values.size() > 519 ? values[519 % values.size()] : 519);
+    total += static_cast<std::size_t>(values.size() > 520 ? values[520 % values.size()] : 520);
+    if (total == 0) {
+        total = values.size();
+    }
+    return total;
+}
+
+} // namespace kb::metrics

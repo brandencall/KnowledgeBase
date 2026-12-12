@@ -1,0 +1,9 @@
+# Load records from a CSV file.
+def load_records(path: str) -> list[dict[str, str]]:
+    # Read rows as dictionaries.
+    rows: list[dict[str, str]] = []
+    with Path(path).open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            rows.append(dict(row))
+    return rows

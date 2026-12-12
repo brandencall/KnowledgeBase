@@ -1,5 +1,5 @@
 start_line=88
-end_line=114
+end_line=119
 source=src/ingest/document_parser.cpp
 document_type=code
 element_type=function_definition

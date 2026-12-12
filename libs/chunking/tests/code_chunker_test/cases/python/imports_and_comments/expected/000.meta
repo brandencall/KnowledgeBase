@@ -1,0 +1,9 @@
+start_line=1
+end_line=17
+source=tool.py
+document_type=code
+element_type=function_definition
+name=normalize|wrapped
+language=python
+parent_id=
+hierarchy=normalize|wrapped

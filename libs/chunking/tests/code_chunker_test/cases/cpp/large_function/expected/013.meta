@@ -1,0 +1,9 @@
+start_line=277
+end_line=300
+source=src/large.cpp
+document_type=code
+element_type=function_definition
+name=computeScore
+language=cpp
+parent_id=
+hierarchy=kb::metrics|computeScore

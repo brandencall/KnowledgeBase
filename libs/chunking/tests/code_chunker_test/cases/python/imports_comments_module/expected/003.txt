@@ -1,0 +1,7 @@
+# Normalize a batch of records.
+def normalize_records(records: Iterable[dict[str, str]]) -> list[dict[str, str]]:
+    # Apply normalization to each record.
+    result: list[dict[str, str]] = []
+    for record in records:
+        result.append(normalize_record(record))
+    return result

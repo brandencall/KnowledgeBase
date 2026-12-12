@@ -1,0 +1,7 @@
+# Write records to a JSON file.
+def write_records_json(path: str, records: list[dict[str, str]]) -> None:
+    # Persist with stable formatting.
+    payload = {"count": len(records), "records": records}
+    with Path(path).open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
+        handle.write("\n")

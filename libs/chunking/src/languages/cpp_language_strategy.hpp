@@ -29,6 +29,8 @@ public:
     std::string qualifyName(std::string_view name,
                             const std::vector<std::string>& scope,
                             bool inContainerContext) const override;
+
+    bool attachLeadersToDefinition() const override { return true; }
 };
 
 } // namespace kb::chunking

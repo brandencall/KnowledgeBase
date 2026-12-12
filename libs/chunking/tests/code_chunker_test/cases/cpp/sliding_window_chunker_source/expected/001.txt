@@ -1,3 +1,5 @@
+// namespace
+
 SlidingWindowChunker::SlidingWindowChunker(Config config) : config_(config) {}
 
 std::vector<Chunk> SlidingWindowChunker::chunk(std::string_view source,
@@ -38,3 +40,5 @@ bool SlidingWindowChunker::canParse(std::string_view /*source*/,
                                     std::string_view /*source_path*/) const {
     return true;
 }
+
+} // namespace kb::chunking

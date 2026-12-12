@@ -1,5 +1,5 @@
-start_line=45
-end_line=84
+start_line=43
+end_line=86
 source=src/chunking/sliding_window_chunker.cpp
 document_type=code
 element_type=function_definition

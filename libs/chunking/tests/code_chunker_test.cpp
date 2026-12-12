@@ -296,15 +296,10 @@ std::vector<TestCase> loadCases() {
 }
 
 std::unique_ptr<kb::chunking::Chunker> makeChunker(const TestCase& tc) {
-    // Language dispatch. Add new languages here as they are supported.
-    if (tc.language == "cpp" || tc.language == "c++" || tc.language == "cxx") {
-        kb::chunking::CodeChunker::Config cfg;
-        cfg.max_chunk_size = tc.config.max_chunk_size;
-        return std::make_unique<kb::chunking::CodeChunker>(cfg);
-    }
-
-    throw std::runtime_error("unsupported code chunker language in test case '" + tc.name +
-                             "': " + tc.language);
+    kb::chunking::CodeChunker::Config cfg;
+    cfg.max_chunk_size = tc.config.max_chunk_size;
+    cfg.language = tc.language;
+    return std::make_unique<kb::chunking::CodeChunker>(cfg);
 }
 
 class CodeChunkerFileTest : public ::testing::TestWithParam<TestCase> {};

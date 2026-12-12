@@ -1,0 +1,9 @@
+start_line=1
+end_line=12
+source=src/util.cpp
+document_type=code
+element_type=function_definition
+name=greet
+language=cpp
+parent_id=
+hierarchy=util|greet
