@@ -1,6 +1,7 @@
 include(GoogleTest)
 
 add_executable(kb_vector_store_tests
+  openai_embedding_provider_test.cpp
   qdrant_store_test.cpp
 )
 

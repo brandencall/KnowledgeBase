@@ -1,4 +1,5 @@
 add_library(kb_vector_store
+  src/openai_embedding_provider.cpp
   src/qdrant_store.cpp
 )
 add_library(kb::vector_store ALIAS kb_vector_store)

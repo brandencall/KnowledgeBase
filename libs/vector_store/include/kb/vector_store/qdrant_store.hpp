@@ -12,10 +12,6 @@
 namespace kb::vector_store {
 
 // Stores chunk vectors in a Qdrant collection via the Qdrant REST API.
-//
-// This header defines the public interface; the implementation lives in
-// src/qdrant_store.cpp. Methods currently return placeholder results until the
-// REST transport is implemented.
 class QdrantStore {
 public:
     explicit QdrantStore(VectorStoreConfig config);
