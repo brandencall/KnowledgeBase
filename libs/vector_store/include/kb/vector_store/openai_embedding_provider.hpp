@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "kb/vector_store/embedding_provider.hpp"
 
@@ -25,6 +26,7 @@ class OpenAiEmbeddingProvider : public EmbeddingProvider {
 public:
     explicit OpenAiEmbeddingProvider(OpenAiEmbeddingProviderConfig config);
 
+    std::vector<Embedding> embedTexts(const std::vector<std::string>& texts) const override;
     std::vector<EmbeddedChunk> embed(const std::vector<kb::chunking::Chunk>& chunks) const override;
     std::size_t dimensions() const override;
 

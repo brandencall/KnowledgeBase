@@ -132,17 +132,30 @@ class FakeEmbeddingProvider : public EmbeddingProvider {
 public:
     explicit FakeEmbeddingProvider(std::size_t dims) : dims_(dims) {}
 
-    std::vector<EmbeddedChunk> embed(const std::vector<kb::chunking::Chunk>& chunks) const override {
-        seen_chunks_ = chunks;
-        std::vector<EmbeddedChunk> out;
-        out.reserve(chunks.size());
-        for (std::size_t i = 0; i < chunks.size(); ++i) {
-            // Deterministic, distinct vector per input.
+    std::vector<Embedding> embedTexts(const std::vector<std::string>& texts) const override {
+        seen_texts_ = texts;
+        std::vector<Embedding> out;
+        out.reserve(texts.size());
+        for (std::size_t i = 0; i < texts.size(); ++i) {
             Embedding v(dims_, 0.0f);
             for (std::size_t d = 0; d < dims_; ++d) {
                 v[d] = static_cast<float>(i + 1) + static_cast<float>(d) / 10.0f;
             }
-            out.push_back(EmbeddedChunk{chunks[i], std::move(v)});
+            out.push_back(std::move(v));
+        }
+        return out;
+    }
+
+    std::vector<EmbeddedChunk> embed(const std::vector<kb::chunking::Chunk>& chunks) const override {
+        seen_chunks_ = chunks;
+        std::vector<std::string> texts;
+        texts.reserve(chunks.size());
+        for (const auto& c : chunks) texts.push_back(c.content);
+        const auto vectors = embedTexts(texts);
+        std::vector<EmbeddedChunk> out;
+        out.reserve(chunks.size());
+        for (std::size_t i = 0; i < chunks.size(); ++i) {
+            out.push_back(EmbeddedChunk{chunks[i], vectors[i]});
         }
         return out;
     }
@@ -150,15 +163,21 @@ public:
     std::size_t dimensions() const override { return dims_; }
 
     const std::vector<kb::chunking::Chunk>& seenChunks() const { return seen_chunks_; }
+    const std::vector<std::string>& seenTexts() const { return seen_texts_; }
 
 private:
     std::size_t dims_ = 0;
     mutable std::vector<kb::chunking::Chunk> seen_chunks_;
+    mutable std::vector<std::string> seen_texts_;
 };
 
 class BadCountEmbeddingProvider : public EmbeddingProvider {
 public:
     explicit BadCountEmbeddingProvider(std::size_t dims) : dims_(dims) {}
+
+    std::vector<Embedding> embedTexts(const std::vector<std::string>& /*texts*/) const override {
+        return {};
+    }
 
     std::vector<EmbeddedChunk> embed(const std::vector<kb::chunking::Chunk>& /*chunks*/) const override {
         return {}; // wrong count on purpose

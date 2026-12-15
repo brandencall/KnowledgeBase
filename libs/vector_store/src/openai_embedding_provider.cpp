@@ -135,9 +135,9 @@ std::size_t OpenAiEmbeddingProvider::dimensions() const {
     return config_.dimensions;
 }
 
-std::vector<EmbeddedChunk> OpenAiEmbeddingProvider::embed(
-    const std::vector<kb::chunking::Chunk>& chunks) const {
-    if (chunks.empty()) {
+std::vector<Embedding> OpenAiEmbeddingProvider::embedTexts(
+    const std::vector<std::string>& texts) const {
+    if (texts.empty()) {
         return {};
     }
 
@@ -145,10 +145,7 @@ std::vector<EmbeddedChunk> OpenAiEmbeddingProvider::embed(
     if (!config_.model.empty()) {
         body["model"] = config_.model;
     }
-    body["input"] = json::array();
-    for (const auto& chunk : chunks) {
-        body["input"].push_back(chunk.content);
-    }
+    body["input"] = texts;
 
     const auto url_parts = parseBaseUrl(config_.base_url);
     httplib::Client client(url_parts.host, url_parts.port);
@@ -177,8 +174,8 @@ std::vector<EmbeddedChunk> OpenAiEmbeddingProvider::embed(
         throw std::runtime_error("embedding response is missing data array");
     }
 
-    std::vector<Embedding> vectors(chunks.size());
-    std::vector<bool> seen(chunks.size(), false);
+    std::vector<Embedding> vectors(texts.size());
+    std::vector<bool> seen(texts.size(), false);
 
     for (const auto& item : parsed["data"]) {
         if (!item.is_object()) {
@@ -192,7 +189,7 @@ std::vector<EmbeddedChunk> OpenAiEmbeddingProvider::embed(
         }
 
         const std::size_t index = indexFromJson(item["index"]);
-        if (index >= chunks.size()) {
+        if (index >= texts.size()) {
             throw std::runtime_error("embedding response index out of range: " +
                                      std::to_string(index));
         }
@@ -205,13 +202,35 @@ std::vector<EmbeddedChunk> OpenAiEmbeddingProvider::embed(
         seen[index] = true;
     }
 
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        if (!seen[i]) {
+            throw std::runtime_error("missing embedding for index: " + std::to_string(i));
+        }
+    }
+    return vectors;
+}
+
+std::vector<EmbeddedChunk> OpenAiEmbeddingProvider::embed(
+    const std::vector<kb::chunking::Chunk>& chunks) const {
+    if (chunks.empty()) {
+        return {};
+    }
+
+    std::vector<std::string> texts;
+    texts.reserve(chunks.size());
+    for (const auto& chunk : chunks) {
+        texts.push_back(chunk.content);
+    }
+
+    const std::vector<Embedding> vectors = embedTexts(texts);
+    if (vectors.size() != chunks.size()) {
+        throw std::runtime_error("embedded chunk count does not match chunk count");
+    }
+
     std::vector<EmbeddedChunk> out;
     out.reserve(chunks.size());
     for (std::size_t i = 0; i < chunks.size(); ++i) {
-        if (!seen[i]) {
-            throw std::runtime_error("missing embedding for chunk index: " + std::to_string(i));
-        }
-        out.push_back(EmbeddedChunk{chunks[i], std::move(vectors[i])});
+        out.push_back(EmbeddedChunk{chunks[i], vectors[i]});
     }
     return out;
 }
